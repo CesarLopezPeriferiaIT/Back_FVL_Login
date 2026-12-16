@@ -6,6 +6,7 @@ Los cambios relevantes de este proyecto se documentan en este archivo, conforme 
 
 ### Agregado
 
+-Endpoint `POST /auth/confirm-email/resend` (alcance `auth:confirm-email`) para reenviar el código de confirmación: genera un código nuevo, invalida el anterior y lo envía por correo, de modo que una cuenta en estado `C` con el código vencido, invalidado o perdido ya puede confirmarse. Solo actúa sobre cuentas por confirmar que aceptaron los términos; para cualquier otra responde igual (200, `correo_enviado: true`) y no envía nada, así que no revela qué correos existen ni su estado. Límites por correo y por IP con los mismos topes de la solicitud del código de acceso (`RATE_LIMIT_LOGIN_CODE_PER_IDENTIFIER`, `RATE_LIMIT_LOGIN_CODE_PER_IP`) y contador propio. Documentado en OpenAPI (`docs/openapi.json`).
 -Firma de los tokens de acceso en RS256: `JWT_PRIVATE_KEY` o `JWT_PRIVATE_KEY_FILE` (llave RSA de al menos 2048 bits), con `kid` (huella RFC 7638) en la cabecera del token. `Back_FVL_HPP` solo recibe la llave pública y no puede emitir tokens. En `prd` es obligatoria.
 -Endpoint público `GET /.well-known/jwks.json` (sin API Key, con `Cache-Control: public, max-age=300`) con las llaves públicas vigentes; documentado en OpenAPI (`docs/openapi.json` regenerado).
 -Rotación sin cortar sesiones: `JWT_PREVIOUS_PUBLIC_KEYS` o `JWT_PREVIOUS_PUBLIC_KEYS_FILE` mantienen publicada y aceptada la llave anterior hasta que venza su último token.
@@ -76,7 +77,6 @@ Los cambios relevantes de este proyecto se documentan en este archivo, conforme 
 
 ## Pendientes
 
--Prioritario: implementar el endpoint de reenvío del código de confirmación. Si el código vence o se invalida, la cuenta queda en estado `C` sin forma de obtener uno nuevo por la API.
 -Actualizar la plantilla `.env.example` antes del próximo despliegue: retirar `JWT_CONFIRM_SECRET` y `JWT_CONFIRM_TTL`, agregar `CONFIRM_CODE_TTL_HOURS`, `CONFIRM_CODE_MAX_ATTEMPTS`, `RATE_LIMIT_CONFIRM_PER_IDENTIFIER` y `RATE_LIMIT_CONFIRM_PER_IP`, y retirar `PUBLIC_BASE_URL`, que quedó sin uso.
 
 -CAPTCHA en los formularios de solicitud y verificación del código de acceso (lineamiento 3.8).

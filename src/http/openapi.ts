@@ -22,6 +22,7 @@ import {
   refreshSchema,
   registroSchema,
   confirmacionSchema,
+  reenvioConfirmacionSchema,
 } from './validators/auth.validators.js';
 import { instalacionSchema } from './validators/installation.validators.js';
 
@@ -660,6 +661,55 @@ export const documentoOpenApi = (config: AppConfig): OpenAPIObject => {
             },
             '429': {
               description: 'CODIGO_CONFIRMACION_INVALIDADO',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/RespuestaError' } },
+              },
+            },
+          },
+        },
+      },
+      [`${raiz}/auth/confirm-email/resend`]: {
+        post: {
+          tags: ['Autenticacion'],
+          summary: 'Reenvia el codigo de confirmacion',
+          description:
+            'Genera y envia un codigo de confirmacion nuevo a una cuenta por confirmar; el anterior deja de servir. Responde igual para cuentas inexistentes, ya confirmadas o sin terminos aceptados, sin enviar nada, para no revelar que correos existen.',
+          security: seguridadApiKey,
+          requestBody: cuerpoDePeticion(reenvioConfirmacionSchema, {
+            email: 'usuario@ejemplo.com',
+          }),
+          responses: {
+            '200': {
+              description: 'Solicitud procesada.',
+              content: {
+                'application/json': {
+                  schema: envolver({
+                    type: 'object',
+                    properties: {
+                      correo_enviado: {
+                        type: 'boolean',
+                        description:
+                          'Siempre true en una solicitud aceptada; no revela si la cuenta existe, si esta por confirmar ni si el envio fallo en el servidor.',
+                      },
+                    },
+                    required: ['correo_enviado'],
+                  }),
+                },
+              },
+            },
+            ...respuestasDeError(
+              ERRORES.validacion,
+              ERRORES.apiKeyRequerida,
+              ERRORES.apiKeyInvalida,
+            ),
+            '403': {
+              description: 'API_KEY_SIN_PERMISO',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/RespuestaError' } },
+              },
+            },
+            '429': {
+              description: 'RATE_LIMIT_EXCEDIDO',
               content: {
                 'application/json': { schema: { $ref: '#/components/schemas/RespuestaError' } },
               },

@@ -1099,6 +1099,134 @@
                 }
             }
         },
+        "/backend/dev/v1/auth/confirm-email/resend": {
+            "post": {
+                "tags": [
+                    "Autenticacion"
+                ],
+                "summary": "Reenvia el codigo de confirmacion",
+                "description": "Genera y envia un codigo de confirmacion nuevo a una cuenta por confirmar; el anterior deja de servir. Responde igual para cuentas inexistentes, ya confirmadas o sin terminos aceptados, sin enviar nada, para no revelar que correos existen.",
+                "security": [
+                    {
+                        "ApiKey": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                                    }
+                                },
+                                "required": [
+                                    "email"
+                                ]
+                            },
+                            "example": {
+                                "email": "usuario@ejemplo.com"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Solicitud procesada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Texto legible del resultado."
+                                        },
+                                        "error": {
+                                            "oneOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Error"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ],
+                                            "description": "Detalle del error, o null cuando la operacion fue exitosa."
+                                        },
+                                        "code": {
+                                            "type": "integer",
+                                            "description": "Cero en exito, o el codigo HTTP equivalente en error."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "correo_enviado": {
+                                                    "type": "boolean",
+                                                    "description": "Siempre true en una solicitud aceptada; no revela si la cuenta existe, si esta por confirmar ni si el envio fallo en el servidor."
+                                                }
+                                            },
+                                            "required": [
+                                                "correo_enviado"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "error",
+                                        "code",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "El cuerpo de la peticion no cumple el esquema esperado.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RespuestaError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "La API Key no existe en la base de datos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RespuestaError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "API_KEY_SIN_PERMISO",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RespuestaError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "RATE_LIMIT_EXCEDIDO",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RespuestaError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/backend/dev/v1/auth/refresh": {
             "post": {
                 "tags": [

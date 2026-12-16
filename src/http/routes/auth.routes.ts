@@ -43,6 +43,13 @@ export const authRoutes = (deps: AppDeps): Router => {
     limits.confirmacionIp,
     c['confirmar']!,
   );
+  router.post(
+    '/confirm-email/resend',
+    key(PERMISOS.authConfirmEmail),
+    limits.reenvioConfirmacionIdentificador,
+    limits.reenvioConfirmacionIp,
+    c['reenviarConfirmacion']!,
+  );
   router.post('/logout', key(PERMISOS.authLogout), bearer, c['logout']!);
   router.post('/refresh', key(PERMISOS.authRefresh), c['refresh']!);
   router.get('/me', key(PERMISOS.authMe), bearer, c['perfil']!);

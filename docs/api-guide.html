@@ -302,6 +302,32 @@ HTTP/1.1 200 OK
           </p>
         </section>
         <section>
+          <h3>POST /backend/dev/v1/auth/confirm-email/resend</h3>
+          <p>
+            Alcance <code>auth:confirm-email</code>; cabeceras <code>X-API-Key</code> y
+            <code>Content-Type: application/json</code>. Cuerpo obligatorio: <code>email</code>.
+            Genera un código de confirmación nuevo, deja sin efecto el anterior y lo envía por
+            correo; sirve cuando el código venció, se invalidó o no llegó. Solo envía a una cuenta
+            por confirmar (<code>C</code>) que aceptó los términos; para cualquier otra, o si el
+            correo no existe, responde igual y no envía nada, de modo que no revela qué correos
+            están registrados.
+          </p>
+          <pre><code>POST /backend/dev/v1/auth/confirm-email/resend HTTP/1.1
+X-API-Key: CLAVE_EJEMPLO
+Content-Type: application/json
+
+{"email":"usuario@example.org"}
+
+HTTP/1.1 200 OK
+{"message":"Si la cuenta esta pendiente de confirmar, te enviamos un nuevo codigo a tu correo electronico.","error":null,"code":0,"data":{"correo_enviado":true}}</code></pre>
+          <p>
+            Errores adicionales: <code>VALIDACION_FALLIDA</code> (400),
+            <code>API_KEY_REQUERIDA</code> y <code>API_KEY_INVALIDA</code> (401),
+            <code>API_KEY_SIN_PERMISO</code> (403) y <code>RATE_LIMIT_EXCEDIDO</code> (429; límite
+            por correo y por IP).
+          </p>
+        </section>
+        <section>
           <h3>POST /backend/dev/v1/auth/logout</h3>
           <p>
             Alcance <code>auth:logout</code>; cabeceras <code>X-API-Key</code> y

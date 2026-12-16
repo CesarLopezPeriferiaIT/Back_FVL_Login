@@ -386,6 +386,118 @@ describe('confirmacion de correo', () => {
   });
 });
 
+describe('reenvio del codigo de confirmacion', () => {
+  const EMAIL = 'pendiente@ejemplo.co';
+
+  const registrarPendiente = async (): Promise<{
+    banco: BancoEnMemoria;
+    authService: AuthService;
+  }> => {
+    const { banco, authService } = crearServicio();
+    await authService.registrar({ email: EMAIL, tyc: true, ...UBICACION });
+    return { banco, authService };
+  };
+
+  const ultimoCodigoEnviado = (banco: BancoEnMemoria): string =>
+    extraerCodigo(banco.estado.correos.at(-1)?.texto ?? '');
+
+  it('envia un codigo nuevo e invalida el anterior', async () => {
+    const { banco, authService } = await registrarPendiente();
+
+    await expect(authService.reenviarCodigoConfirmacion({ email: EMAIL })).resolves.toEqual({
+      correoEnviado: true,
+    });
+
+    expect(banco.estado.correos).toHaveLength(2);
+    expect(banco.estado.correos[1]?.destinatario).toBe(EMAIL);
+    expect(banco.estado.codigos).toHaveLength(2);
+    expect(banco.estado.codigos[0]?.invalidado).toBe(true);
+    expect(banco.estado.codigos[1]?.invalidado).toBe(false);
+    const usuario = await authService.confirmarCodigo({
+      email: EMAIL,
+      codigo: ultimoCodigoEnviado(banco),
+    });
+    expect(usuario.estado).toBe('A');
+  });
+
+  it('destraba una cuenta cuyo codigo vencio', async () => {
+    const { banco, authService } = await registrarPendiente();
+    const vencido = banco.estado.codigos[0];
+    if (!vencido) throw new Error('Codigo no encontrado');
+    vencido.expiraEn = new Date(0);
+    await expect(
+      authService.confirmarCodigo({ email: EMAIL, codigo: ultimoCodigoEnviado(banco) }),
+    ).rejects.toMatchObject({ codigo: 'CODIGO_CONFIRMACION_VENCIDO' });
+
+    await authService.reenviarCodigoConfirmacion({ email: EMAIL });
+
+    const usuario = await authService.confirmarCodigo({
+      email: EMAIL,
+      codigo: ultimoCodigoEnviado(banco),
+    });
+    expect(usuario.estado).toBe('A');
+  });
+
+  it('destraba una cuenta cuyo codigo se invalido por intentos fallidos', async () => {
+    const { banco, authService } = await registrarPendiente();
+    const bloqueado = banco.estado.codigos[0];
+    if (!bloqueado) throw new Error('Codigo no encontrado');
+    bloqueado.invalidado = true;
+    await expect(
+      authService.confirmarCodigo({ email: EMAIL, codigo: ultimoCodigoEnviado(banco) }),
+    ).rejects.toMatchObject({ codigo: 'CODIGO_CONFIRMACION_INVALIDADO', status: 429 });
+
+    await authService.reenviarCodigoConfirmacion({ email: EMAIL });
+
+    const usuario = await authService.confirmarCodigo({
+      email: EMAIL,
+      codigo: ultimoCodigoEnviado(banco),
+    });
+    expect(usuario.estado).toBe('A');
+  });
+
+  it('normaliza el correo antes de buscar la cuenta', async () => {
+    const { banco, authService } = await registrarPendiente();
+
+    await authService.reenviarCodigoConfirmacion({ email: '  PENDIENTE@Ejemplo.CO ' });
+
+    expect(banco.estado.correos).toHaveLength(2);
+    expect(banco.estado.correos[1]?.destinatario).toBe(EMAIL);
+  });
+
+  it.each([
+    ['inexistente', undefined],
+    ['activa', { estado: 'A' }],
+    ['inactiva', { estado: 'I' }],
+    ['desactivada', { estado: 'D' }],
+    ['por confirmar sin terminos aceptados', { estado: 'C', tyc: false }],
+  ] as const)(
+    'responde igual y no envia nada para una cuenta %s',
+    async (_descripcion, datosCuenta) => {
+      const { banco, authService } = crearServicio();
+      if (datosCuenta) insertarUsuario(banco, { email: EMAIL, ...datosCuenta });
+
+      await expect(authService.reenviarCodigoConfirmacion({ email: EMAIL })).resolves.toEqual({
+        correoEnviado: true,
+      });
+
+      expect(banco.estado.correos).toHaveLength(0);
+      expect(banco.estado.codigos).toHaveLength(0);
+    },
+  );
+
+  it('devuelve correo no enviado si falla la entrega', async () => {
+    const { banco, authService } = await registrarPendiente();
+    banco.correo.enviar = async () => {
+      throw new Error('fallo de correo');
+    };
+
+    await expect(authService.reenviarCodigoConfirmacion({ email: EMAIL })).resolves.toEqual({
+      correoEnviado: false,
+    });
+  });
+});
+
 describe('inicio de sesion con codigo', () => {
   it('devuelve correo no enviado si falla la entrega', async () => {
     const { banco, authService, usuario } = await registrarActivo();
