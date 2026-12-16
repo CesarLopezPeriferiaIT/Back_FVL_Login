@@ -15,7 +15,7 @@ const localLoginPassword = process.env.LOCAL_LOGIN_DB_PASSWORD ?? '';
 if (
   environment !== 'dev' ||
   dbServer !== 'sqlserver' ||
-  dbDatabase !== 'FVL_Login_Local' ||
+  dbDatabase !== 'BD_CONTROL_PRENATAL' ||
   dbUser !== 'sa' ||
   !Number.isInteger(dbPort) ||
   dbPort !== 1433 ||
