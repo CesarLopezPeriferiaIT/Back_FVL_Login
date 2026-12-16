@@ -110,10 +110,10 @@ por lo que tambien se pueden aplicar a mano con `sqlcmd`, sin depender de Node:
 ```bash
 # Contra la base local en Docker (perfil local-db).
 docker cp db/init/01-schema.sql login-sqlserver-1:/tmp/01-schema.sql
-docker exec -it login-sqlserver-1 /opt/mssql-tools18/bin/sqlcmd   -S localhost -U sa -P '<senia>' -C -d FVL_Login -i /tmp/01-schema.sql
+docker exec -it login-sqlserver-1 /opt/mssql-tools18/bin/sqlcmd   -S localhost -U sa -P '<senia>' -C -d BD_CONTROL_PRENATAL -i /tmp/01-schema.sql
 
 # Contra la instancia desplegada, desde cualquier equipo con las herramientas de sqlcmd.
-sqlcmd -S hpp-dev-sql.cul4syiguuqq.us-east-1.rds.amazonaws.com -U '<usuario>' -P '<senia>'   -C -d FVL_Login -i db/init/01-schema.sql
+sqlcmd -S hpp-dev-sql.cul4syiguuqq.us-east-1.rds.amazonaws.com -U '<usuario>' -P '<senia>'   -C -d BD_CONTROL_PRENATAL -i db/init/01-schema.sql
 ```
 
 ## Confirmacion de correo

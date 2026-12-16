@@ -5,7 +5,7 @@
 -- endpoint administrativo de desbloqueo: el cambio se realiza directamente sobre la base de datos
 -- por parte del operador autorizado.
 --
--- Uso: sustituir el valor de @correo y ejecutar el script sobre la base FVL_Login.
+-- Uso: sustituir el valor de @correo y ejecutar el script sobre la base BD_CONTROL_PRENATAL.
 -- El script es idempotente: puede ejecutarse varias veces sobre la misma cuenta.
 
 SET NOCOUNT ON;
