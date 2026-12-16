@@ -41,7 +41,8 @@ bun install
 cp .env.example .env
 
 # Definir en el archivo .env lo que el compose exige de forma explicita:
-# JWT_ACCESS_SECRET, DB_USER y DB_PASSWORD.
+# DB_USER, DB_PASSWORD y la llave privada de firma (JWT_PRIVATE_KEY; para desarrollo, genere un
+# par con `npm run llaves:generar`). JWT_ACCESS_SECRET es obsoleto.
 # El servidor de base de datos ya viene apuntado a la instancia desplegada en la plantilla.
 
 # Aplicar el esquema. Si la base de datos todavia no existe, el script la crea de forma

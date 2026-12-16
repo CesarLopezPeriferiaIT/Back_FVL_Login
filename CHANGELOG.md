@@ -6,6 +6,11 @@ Los cambios relevantes de este proyecto se documentan en este archivo, conforme 
 
 ### Agregado
 
+-Firma de los tokens de acceso en RS256: `JWT_PRIVATE_KEY` o `JWT_PRIVATE_KEY_FILE` (llave RSA de al menos 2048 bits), con `kid` (huella RFC 7638) en la cabecera del token. `Back_FVL_HPP` solo recibe la llave pública y no puede emitir tokens. En `prd` es obligatoria.
+-Endpoint público `GET /.well-known/jwks.json` (sin API Key, con `Cache-Control: public, max-age=300`) con las llaves públicas vigentes; documentado en OpenAPI (`docs/openapi.json` regenerado).
+-Rotación sin cortar sesiones: `JWT_PREVIOUS_PUBLIC_KEYS` o `JWT_PREVIOUS_PUBLIC_KEYS_FILE` mantienen publicada y aceptada la llave anterior hasta que venza su último token.
+-`npm run llaves:generar` (`scripts/generar-llaves-jwt.ts`): crea un par de desarrollo con permisos 700/600, no sobrescribe y nunca imprime la llave privada.
+-`.gitignore` ignora también `*.pem`, `*.key`, `*.p12` y `.keys/`.
 -Permiso `hpp:sync` (`PERMISOS.hppSync`) para la sincronización de la atención de hemorragia posparto. Las API Key nuevas de tipo `mobile` lo incluyen; el servicio que lo exige es el microservicio `Back_FVL_HPP` (repositorio propio), que lee la tabla `dbo.api_key` y verifica los tokens de acceso con el mismo secreto, emisor y audiencia. `db/scripts/grant-hpp-sync.sql` se lo da a una instalación ya registrada (por nombre, una a la vez).
 -Inicio de sesion con codigo de 6 digitos enviado por correo y tabla `dbo.codigo_login`.
 -Endpoint `POST /auth/login/code` para verificar el codigo y obtener los tokens.
@@ -18,6 +23,9 @@ Los cambios relevantes de este proyecto se documentan en este archivo, conforme 
 
 ### Cambiado
 
+-`JWT_ACCESS_SECRET` (HS256 con secreto compartido) queda **obsoleto**: es opcional, solo sirve como transición (acepta los HS256 aún vigentes) y no se admite en `prd`. Sin llave privada ni secreto el servicio no arranca. Al arrancar con solo el secreto registra una advertencia.
+-`docker-compose.yml` ya no exige `JWT_ACCESS_SECRET`: pasa `JWT_PRIVATE_KEY`, `JWT_PREVIOUS_PUBLIC_KEYS` y `JWT_ACCESS_SECRET` vacíos por omisión y el servicio valida al arrancar.
+-Migración sin cortar sesiones: 1) rotar el secreto HS256 que estuvo publicado; 2) `Back_FVL_HPP` con `JWT_PUBLIC_KEY` y el secreto aún definido (acepta los dos algoritmos); 3) Login con `JWT_PRIVATE_KEY` y el secreto aún definido; 4) pasada la vida útil del token (`JWT_ACCESS_TTL`, 15 min por omisión) retirar `JWT_ACCESS_SECRET` de los dos servicios.
 -`.env` deja de versionarse: `.gitignore` ignora `.env`, `.env.*` (menos `.env.example`) y `*.asc`, y el archivo se retiró del índice de git sin reescribir el historial. Las claves que estuvieron en el historial deben rotarse (lista de nombres en `aidlc-docs/construction/uow-hu-01/code/secret-rotation-list.md`).
 -`docker-compose.yml`: `MSSQL_SA_PASSWORD` es obligatoria y ya no trae valor por defecto; quien use `--profile local-db` debe definirla en su `.env`.
 -Las API Key emitidas antes de esta versión no tienen el permiso `hpp:sync`: reemitirlas en `/installations/register` o aplicar `db/scripts/grant-hpp-sync.sql` a cada instalación.

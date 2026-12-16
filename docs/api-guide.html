@@ -606,8 +606,23 @@ HTTP/1.1 200 OK
               </td>
             </tr>
             <tr>
+              <td>JWT_PRIVATE_KEY o JWT_PRIVATE_KEY_FILE</td>
+              <td>
+                Llave privada RSA (PEM) con la que se firma el token de acceso en RS256, mínimo 2048
+                bits. Obligatoria en prd. Las llaves públicas salen en
+                <code>GET /.well-known/jwks.json</code>.
+              </td>
+            </tr>
+            <tr>
+              <td>JWT_PREVIOUS_PUBLIC_KEYS o JWT_PREVIOUS_PUBLIC_KEYS_FILE</td>
+              <td>Llaves públicas anteriores (PEM) que se aceptan durante una rotación.</td>
+            </tr>
+            <tr>
               <td>JWT_ACCESS_SECRET</td>
-              <td>Secreto de firma del token de acceso, mínimo 32 caracteres.</td>
+              <td>
+                Obsoleto: secreto HS256 compartido, mínimo 32 caracteres. Solo como transición y no
+                se admite en prd.
+              </td>
             </tr>
             <tr>
               <td>JWT_ACCESS_TTL</td>

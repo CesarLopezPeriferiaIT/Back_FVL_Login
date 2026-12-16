@@ -342,6 +342,27 @@ export const documentoOpenApi = (config: AppConfig): OpenAPIObject => {
         Sesion: ESQUEMA_SESION,
         Respuesta: envolver(DATOS_LIBRES),
         RespuestaError: envolver(DATOS_NULOS),
+        Jwks: {
+          type: 'object',
+          required: ['keys'],
+          properties: {
+            keys: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['kty', 'use', 'alg', 'kid', 'n', 'e'],
+                properties: {
+                  kty: { type: 'string', enum: ['RSA'] },
+                  use: { type: 'string', enum: ['sig'] },
+                  alg: { type: 'string', enum: ['RS256'] },
+                  kid: { type: 'string', description: 'Huella RFC 7638 de la llave publica.' },
+                  n: { type: 'string', description: 'Modulo, en base64url.' },
+                  e: { type: 'string', description: 'Exponente publico, en base64url.' },
+                },
+              },
+            },
+          },
+        },
         RespuestaSesion: envolver({
           type: 'object',
           properties: {
@@ -401,6 +422,28 @@ export const documentoOpenApi = (config: AppConfig): OpenAPIObject => {
               description: 'Servicio saludable.',
               content: {
                 'application/json': { schema: { $ref: '#/components/schemas/Respuesta' } },
+              },
+            },
+          },
+        },
+      },
+      [`${raiz}/.well-known/jwks.json`]: {
+        get: {
+          tags: ['Servicio'],
+          summary: 'Llaves publicas de firma (JWKS)',
+          description:
+            'Entrega las llaves publicas RSA con las que se verifican los tokens de acceso RS256. ' +
+            'No exige API Key porque no contiene secretos. Cada llave trae su `kid`, que tambien ' +
+            'viaja en la cabecera del token. Durante una rotacion incluye la llave anterior. La ' +
+            'respuesta no usa el formato estandar de la API porque sigue el estandar JWKS. Esta ' +
+            'ruta no es el control de acceso del servicio: HPP verifica con la llave publica ' +
+            'configurada y no depende de esta ruta.',
+          security: [],
+          responses: {
+            '200': {
+              description: 'Conjunto de llaves publicas. Vacio si el servicio firma con HS256.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/Jwks' } },
               },
             },
           },
