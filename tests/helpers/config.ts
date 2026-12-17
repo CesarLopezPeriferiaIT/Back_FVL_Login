@@ -5,8 +5,7 @@
  * @version 1.0.0
  */
 import type { AppConfig } from '../../src/config/env.js';
-
-const SECRETO_DE_PRUEBA = 'secreto-de-prueba-con-al-menos-32-caracteres';
+import { parDePrueba } from './llaves.js';
 
 /**
  * Construye una configuracion valida para las pruebas automatizadas.
@@ -17,7 +16,8 @@ export const configDePrueba = (): AppConfig => ({
   port: 3000,
   tycVersion: '1.0.0',
   jwt: {
-    accessSecret: SECRETO_DE_PRUEBA,
+    privateKey: parDePrueba(0).privadaPem,
+    previousPublicKeys: [],
     accessTtl: '15m',
     issuer: 'fvl-login',
     audience: 'fvl-clients',

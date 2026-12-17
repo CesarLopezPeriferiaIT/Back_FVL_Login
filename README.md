@@ -41,7 +41,8 @@ bun install
 cp .env.example .env
 
 # Definir en el archivo .env lo que el compose exige de forma explicita:
-# JWT_ACCESS_SECRET, DB_USER y DB_PASSWORD.
+# DB_USER, DB_PASSWORD y la llave privada de firma (JWT_PRIVATE_KEY; para desarrollo, genere un
+# par con `npm run llaves:generar`). JWT_ACCESS_SECRET es obsoleto.
 # El servidor de base de datos ya viene apuntado a la instancia desplegada en la plantilla.
 
 # Aplicar el esquema. Si la base de datos todavia no existe, el script la crea de forma
@@ -136,6 +137,13 @@ El codigo vence en 24 horas por defecto; el quinto intento fallido lo invalida y
 El endpoint devuelve `USUARIO_NO_ENCONTRADO` (404), `CUENTA_YA_CONFIRMADA` (409),
 `CODIGO_CONFIRMACION_NO_EXISTE` (404), `CODIGO_CONFIRMACION_VENCIDO` (400),
 `CODIGO_CONFIRMACION_INVALIDO` (400) o `CODIGO_CONFIRMACION_INVALIDADO` (429).
+
+Si el codigo vencio, se invalido o no llego, `POST /auth/confirm-email/resend` (mismo permiso
+`auth:confirm-email`, cuerpo `{"email":"usuario@ejemplo.com"}`) genera uno nuevo y deja sin
+efecto el anterior. Responde siempre 200 con `correo_enviado: true`, exista o no la cuenta, este
+confirmada o no, y solo envia correo a una cuenta por confirmar que acepto los terminos; asi no
+revela que correos existen. Tiene limite por correo y por IP (`RATE_LIMIT_LOGIN_CODE_PER_IDENTIFIER`
+y `RATE_LIMIT_LOGIN_CODE_PER_IP`) y responde 429 al superarlo.
 
 ## Verificacion
 

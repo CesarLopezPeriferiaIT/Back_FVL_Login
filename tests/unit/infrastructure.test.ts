@@ -15,6 +15,7 @@ import {
 import { esClaveDuplicada, esLlaveForaneaInvalida } from '../../src/shared/errors.js';
 import { createLogger } from '../../src/shared/logger.js';
 import { configDePrueba } from '../helpers/config.js';
+import { parDePrueba } from '../helpers/llaves.js';
 
 const mocks = vi.hoisted(() => ({ sendMail: vi.fn(), createTransport: vi.fn() }));
 vi.mock('nodemailer', () => ({ default: { createTransport: mocks.createTransport } }));
@@ -92,7 +93,14 @@ describe('infraestructura', () => {
     expect(inverso.db.encrypt).toBe(false);
     expect(inverso.db.trustServerCertificate).toBe(true);
     expect(() => loadConfig({ ...entorno(), DB_SERVER: undefined })).toThrow('DB_SERVER');
-    expect(() => loadConfig({ ...entorno(), APP_ENV: 'prd' })).toThrow('MAIL_TRANSPORT');
+    expect(() =>
+      loadConfig({
+        ...entorno(),
+        APP_ENV: 'prd',
+        JWT_ACCESS_SECRET: undefined,
+        JWT_PRIVATE_KEY: parDePrueba(0).privadaPem,
+      }),
+    ).toThrow('MAIL_TRANSPORT');
     expect(
       loadConfig({
         ...entorno(),

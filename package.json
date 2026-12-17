@@ -20,6 +20,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "db:init": "tsx scripts/apply-schema.ts",
+    "llaves:generar": "tsx scripts/generar-llaves-jwt.ts",
     "verify": "npm run typecheck && npm run lint && npm run test:coverage"
   },
   "dependencies": {

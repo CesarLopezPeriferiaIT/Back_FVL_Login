@@ -14,6 +14,7 @@ import {
   loginCodigoSchema,
   refreshSchema,
   registroSchema,
+  reenvioConfirmacionSchema,
 } from '../validators/auth.validators.js';
 
 const sesion = (req: Request): NonNullable<Request['sesion']> => {
@@ -71,6 +72,15 @@ export const crearAuthController = (service: AuthService): Record<string, Reques
     const body: unknown = req.body;
     const datos = confirmacionSchema.parse(body);
     responderOk(res, 'Correo confirmado.', { usuario: await service.confirmarCodigo(datos) });
+  },
+  reenviarConfirmacion: async (req, res) => {
+    const body: unknown = req.body;
+    await service.reenviarCodigoConfirmacion(reenvioConfirmacionSchema.parse(body));
+    responderOk(
+      res,
+      'Si la cuenta esta pendiente de confirmar, te enviamos un nuevo codigo a tu correo electronico.',
+      { correo_enviado: true },
+    );
   },
   refresh: async (req, res) => {
     const body: unknown = req.body;

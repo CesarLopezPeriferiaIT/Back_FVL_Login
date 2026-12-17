@@ -24,4 +24,5 @@ export const registroSchema = z
 export const loginSchema = z.object({ email });
 export const loginCodigoSchema = z.object({ email, codigo: z.string().regex(/^\d{6}$/) });
 export const confirmacionSchema = z.object({ email, codigo: z.string().regex(/^\d{6}$/) });
+export const reenvioConfirmacionSchema = z.object({ email });
 export const refreshSchema = z.object({ refresh_token: z.string().min(1) });

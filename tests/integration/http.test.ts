@@ -173,6 +173,139 @@ describe('API HTTP', () => {
     expect(repetida.body).toMatchObject({ error: { codigo: 'CUENTA_YA_CONFIRMADA' } });
   });
 
+  describe('reenvio del codigo de confirmacion', () => {
+    const ruta = `${base}/auth/confirm-email/resend`;
+
+    const crearAppConLimite = (
+      limites: Partial<typeof config.rateLimit>,
+    ): ReturnType<typeof createApp> => {
+      const configLimite = { ...config, rateLimit: { ...config.rateLimit, ...limites } };
+      const bancoLimite = crearBancoEnMemoria();
+      insertarApiKey(bancoLimite, clave, Object.values(PERMISOS));
+      return createApp({
+        config: configLimite,
+        logger,
+        tokenService: tokens,
+        catalogoRepository: bancoLimite.catalogos,
+        apiKeyService: createApiKeyService(bancoLimite.apiKeys),
+        authService: createAuthService({
+          usuarios: bancoLimite.usuarios,
+          sesiones: bancoLimite.sesiones,
+          codigosAcceso: crearServicioCodigoAccesoDePrueba({
+            banco: bancoLimite,
+            hasher,
+            config: configLimite,
+            logger,
+          }),
+          tokens,
+          correo: createMailService(bancoLimite.correo),
+          codigos: createCodigoConfirmacionService({
+            codigos: bancoLimite.codigos,
+            usuarios: bancoLimite.usuarios,
+            hasher,
+            config: configLimite,
+            logger,
+          }),
+          config: configLimite,
+          logger,
+        }),
+      });
+    };
+
+    it('envia un codigo nuevo que confirma la cuenta y deja sin efecto el anterior', async () => {
+      const email = 'reenvio@ejemplo.co';
+      await request(app)
+        .post(`${base}/auth/register`)
+        .set('X-API-Key', clave)
+        .send({ email, tyc: true, ...ubicacion })
+        .expect(201);
+      const respuesta = await request(app)
+        .post(ruta)
+        .set('X-API-Key', clave)
+        .send({ email })
+        .expect(200);
+      expect(respuesta.body).toMatchObject({
+        error: null,
+        code: 0,
+        data: { correo_enviado: true },
+      });
+      const usuario = banco.estado.usuarios.find((item) => item.email === email);
+      const registros = banco.estado.codigos.filter((item) => item.uuidUsuario === usuario?.uuid);
+      expect(registros.map((registro) => registro.invalidado)).toEqual([true, false]);
+      await request(app)
+        .post(`${base}/auth/confirm-email`)
+        .set('X-API-Key', clave)
+        .send({ email, codigo: codigoCorreo() })
+        .expect(200);
+      expect(usuario?.estado).toBe('A');
+    });
+
+    it('responde igual para cuentas inexistentes, confirmadas o por confirmar', async () => {
+      const pendiente = 'pendiente-reenvio@ejemplo.co';
+      await request(app)
+        .post(`${base}/auth/register`)
+        .set('X-API-Key', clave)
+        .send({ email: pendiente, tyc: true, ...ubicacion })
+        .expect(201);
+      const correosAntes = banco.estado.correos.length;
+      const cuerpos: unknown[] = [];
+      for (const email of ['nadie-reenvio@ejemplo.co', 'a@ejemplo.co', pendiente]) {
+        const respuesta = await request(app)
+          .post(ruta)
+          .set('X-API-Key', clave)
+          .send({ email })
+          .expect(200);
+        cuerpos.push(respuesta.body);
+      }
+      expect(cuerpos[1]).toEqual(cuerpos[0]);
+      expect(cuerpos[2]).toEqual(cuerpos[0]);
+      // Solo la cuenta por confirmar recibio un correo: ni la inexistente ni la activa.
+      expect(banco.estado.correos).toHaveLength(correosAntes + 1);
+      expect(banco.estado.correos.at(-1)?.destinatario).toBe(pendiente);
+    });
+
+    it('exige API Key con permiso y un correo valido', async () => {
+      await request(app).post(ruta).send({ email: 'x@ejemplo.co' }).expect(401);
+      await request(app)
+        .post(ruta)
+        .set('X-API-Key', 'sin-permisos')
+        .send({ email: 'x@ejemplo.co' })
+        .expect(403);
+      for (const invalido of [{}, { email: 'invalido' }, { email: 42 }])
+        await request(app).post(ruta).set('X-API-Key', clave).send(invalido).expect(400);
+    });
+
+    it('limita los reenvios por correo normalizado', async () => {
+      const appLimite = crearAppConLimite({ loginCodePerIdentifier: 1, loginCodePerIp: 20 });
+      await request(appLimite)
+        .post(ruta)
+        .set('X-API-Key', clave)
+        .send({ email: 'limite-reenvio@ejemplo.co' })
+        .expect(200);
+      const respuesta = await request(appLimite)
+        .post(ruta)
+        .set('X-API-Key', clave)
+        .send({ email: 'LIMITE-REENVIO@EJEMPLO.CO' })
+        .expect(429);
+      expect(respuesta.body).toMatchObject({ error: { codigo: 'RATE_LIMIT_EXCEDIDO' } });
+    });
+
+    it('limita los reenvios por IP con correos distintos', async () => {
+      const appLimite = crearAppConLimite({ loginCodePerIdentifier: 10, loginCodePerIp: 1 });
+      await request(appLimite)
+        .post(ruta)
+        .set('X-API-Key', clave)
+        .send({ email: 'uno-reenvio@ejemplo.co' })
+        .expect(200);
+      const respuesta = await request(appLimite)
+        .post(ruta)
+        .set('X-API-Key', clave)
+        .send({ email: 'dos-reenvio@ejemplo.co' })
+        .expect(429);
+      expect(respuesta.body).toMatchObject({ error: { codigo: 'RATE_LIMIT_EXCEDIDO' } });
+    });
+  });
+
   it('rechaza el codigo incorrecto y vencido', async () => {
     const email = 'otp-vencido@ejemplo.co';
     await request(app)
