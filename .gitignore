@@ -8,3 +8,6 @@ coverage/
 _lineamientos.txt
 .DS_Store
 *.tsbuildinfo
+
+# Los .sql y sus herramientas viven en la carpeta db/ del proyecto, fuera de este repositorio.
+*.sql
