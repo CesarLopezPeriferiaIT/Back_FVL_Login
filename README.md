@@ -19,7 +19,7 @@ La fachada interna opcional de Atención al Parto se configura con mTLS y valida
 | Documentacion interactiva (Swagger UI) | `/api-docs` del servicio en ejecucion      |
 | Documento OpenAPI 3.1                  | `/api-docs.json` del servicio en ejecucion |
 | Registro de cambios                    | `CHANGELOG.md`                             |
-| Esquema de base de datos               | `db/init/`                                 |
+| Esquema de base de datos               | `db/login/init/`                                 |
 | Configuracion de variables de entorno  | `.env.example` (plantilla)                 |
 
 ## Requisitos
@@ -48,7 +48,8 @@ cp .env.example .env
 
 # Aplicar el esquema. Si la base de datos todavia no existe, el script la crea de forma
 # idempotente y despues aplica las tablas. Volver a ejecutarlo no vuelve a crearla.
-bun run db:init
+# Los .sql estan en la carpeta db/login/init del proyecto, fuera de este repositorio.
+DB_SCHEMA_DIR=../db/login/init bun run db:init
 
 # Levantar el servicio. La base de datos es la desplegada, no un contenedor local.
 docker compose up -d
@@ -87,33 +88,35 @@ AWS RDS CA. Para validar el certificado, hay que instalar esa cadena en la image
 
 ## Esquema de base de datos
 
-Todo el DDL vive en archivos `.sql`. El script `bun run db:init` no contiene sentencias de
-creacion: solo lee esos archivos y los envia al servidor.
+Todo el DDL vive en archivos `.sql`, fuera de este repositorio: estan en la carpeta `db/login/`
+del proyecto. El script `bun run db:init` no contiene sentencias de creacion: solo lee esos
+archivos y los envia al servidor. Indique la carpeta con `DB_SCHEMA_DIR`, por ejemplo
+`DB_SCHEMA_DIR=../db/login/init bun run db:init`.
 
 | Archivo                                | Que define                                                                                                                                           | Donde se aplica                 |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `db/init/00-create-database.sql`       | Crea la base de datos si no existe. Sustituye la variable `$(DB_NAME)` por el valor de `DB_DATABASE`.                                                | Contra `master`                 |
-| `db/init/01-schema.sql`                | Las tablas `usuario`, `log_session` y `api_key` con sus indices y restricciones.                                                                     | Contra la base de la aplicacion |
-| `db/init/02-codigo-confirmacion.sql`   | Crea la tabla `dbo.codigo_confirmacion`.                                                                                                             | Contra la base de la aplicacion |
-| `db/init/02-catalogos-geograficos.sql` | Las tablas `catalogo_departamento` (33) y `catalogo_municipio` (1.120) con los codigos DANE como `VARCHAR`.                                          | Contra la base de la aplicacion |
-| `db/init/03-catalogo-rol.sql`          | La tabla `catalogo_rol` (codigo numerico, nombre y area de servicio).                                                                                | Contra la base de la aplicacion |
-| `db/init/06-codigo-login.sql`          | Crea la tabla `dbo.codigo_login`.                                                                                                                    | Contra la base de la aplicacion |
-| `db/init/05-usuario-sin-password.sql`  | Elimina la columna `pass_hash` de `usuario`.                                                                                                         | Contra la base de la aplicacion |
-| `db/init/04-usuario-catalogos.sql`     | Agrega a `usuario` las columnas `codigo_departamento`, `codigo_municipio` y `codigo_rol` (`NOT NULL`, con FK a los catalogos). Exige la tabla vacia. | Contra la base de la aplicacion |
-| `db/scripts/unlock-user.sql`           | Procedimiento manual para desbloquear una cuenta desactivada.                                                                                        | Contra la base de la aplicacion |
+| `db/login/init/00-create-database.sql`       | Crea la base de datos si no existe. Sustituye la variable `$(DB_NAME)` por el valor de `DB_DATABASE`.                                                | Contra `master`                 |
+| `db/login/init/01-schema.sql`                | Las tablas `usuario`, `log_session` y `api_key` con sus indices y restricciones.                                                                     | Contra la base de la aplicacion |
+| `db/login/init/02-codigo-confirmacion.sql`   | Crea la tabla `dbo.codigo_confirmacion`.                                                                                                             | Contra la base de la aplicacion |
+| `db/login/init/02-catalogos-geograficos.sql` | Las tablas `catalogo_departamento` (33) y `catalogo_municipio` (1.120) con los codigos DANE como `VARCHAR`.                                          | Contra la base de la aplicacion |
+| `db/login/init/03-catalogo-rol.sql`          | La tabla `catalogo_rol` (codigo numerico, nombre y area de servicio).                                                                                | Contra la base de la aplicacion |
+| `db/login/init/06-codigo-login.sql`          | Crea la tabla `dbo.codigo_login`.                                                                                                                    | Contra la base de la aplicacion |
+| `db/login/init/05-usuario-sin-password.sql`  | Elimina la columna `pass_hash` de `usuario`.                                                                                                         | Contra la base de la aplicacion |
+| `db/login/init/04-usuario-catalogos.sql`     | Agrega a `usuario` las columnas `codigo_departamento`, `codigo_municipio` y `codigo_rol` (`NOT NULL`, con FK a los catalogos). Exige la tabla vacia. | Contra la base de la aplicacion |
+| `db/login/scripts/unlock-user.sql`           | Procedimiento manual para desbloquear una cuenta desactivada.                                                                                        | Contra la base de la aplicacion |
 
-Antes de desplegar el servicio se deben aplicar `db/init/02-codigo-confirmacion.sql` y `db/init/06-codigo-login.sql` por separado con `sqlcmd`, porque la base de datos desplegada es compartida con otra aplicacion.
+Antes de desplegar el servicio se deben aplicar `db/login/init/02-codigo-confirmacion.sql` y `db/login/init/06-codigo-login.sql` por separado con `sqlcmd`, porque la base de datos desplegada es compartida con otra aplicacion.
 
-Los scripts de `db/init/` son idempotentes: pueden ejecutarse varias veces sin duplicar objetos. Cada bloque separado por `GO` se envia como un lote independiente,
+Los scripts de `db/login/init/` son idempotentes: pueden ejecutarse varias veces sin duplicar objetos. Cada bloque separado por `GO` se envia como un lote independiente,
 por lo que tambien se pueden aplicar a mano con `sqlcmd`, sin depender de Node:
 
 ```bash
 # Contra la base local en Docker (perfil local-db).
-docker cp db/init/01-schema.sql login-sqlserver-1:/tmp/01-schema.sql
+docker cp ../db/login/init/01-schema.sql login-sqlserver-1:/tmp/01-schema.sql
 docker exec -it login-sqlserver-1 /opt/mssql-tools18/bin/sqlcmd   -S localhost -U sa -P '<senia>' -C -d BD_CONTROL_PRENATAL -i /tmp/01-schema.sql
 
 # Contra la instancia desplegada, desde cualquier equipo con las herramientas de sqlcmd.
-sqlcmd -S hpp-dev-sql.cul4syiguuqq.us-east-1.rds.amazonaws.com -U '<usuario>' -P '<senia>'   -C -d BD_CONTROL_PRENATAL -i db/init/01-schema.sql
+sqlcmd -S hpp-dev-sql.cul4syiguuqq.us-east-1.rds.amazonaws.com -U '<usuario>' -P '<senia>'   -C -d BD_CONTROL_PRENATAL -i ../db/login/init/01-schema.sql
 ```
 
 ## Confirmacion de correo
