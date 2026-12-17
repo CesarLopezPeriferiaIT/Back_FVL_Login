@@ -1,5 +1,7 @@
 /**
- * Aplica los scripts de esquema de db/init contra la base de datos configurada.
+ * Aplica los scripts de esquema contra la base de datos configurada. Los .sql no viven en este
+ * repositorio: estan en la carpeta db/login/init del proyecto. DB_SCHEMA_DIR indica donde leerlos
+ * (por defecto db/init, la ruta que usa la imagen local de inicializacion).
  *
  * Todo el DDL vive en archivos .sql: este script no contiene sentencias de creacion, solo las lee
  * y las envia al servidor. El archivo 00-create-database.sql es el unico que se ejecuta contra la
@@ -26,7 +28,7 @@ import type { AppConfig } from '../src/config/env.js';
 import { closePool, createPool } from '../src/infrastructure/database/pool.js';
 import type { Database } from '../src/infrastructure/database/pool.js';
 
-const SCHEMA_DIR = path.resolve(process.cwd(), 'db', 'init');
+const SCHEMA_DIR = path.resolve(process.cwd(), process.env.DB_SCHEMA_DIR ?? path.join('db', 'init'));
 const BASE_DE_SISTEMA = 'master';
 
 /** Script que crea la base de datos y que se ejecuta contra master. */
