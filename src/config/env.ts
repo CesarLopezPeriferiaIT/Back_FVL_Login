@@ -8,7 +8,9 @@
  * @author Andrés Mora <nelsonmora@periferia-it.com>
  * @version 1.0.0
  */
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { cargarLlaveDeFirma, cargarPublica, separarPublicas } from '../domain/jwt-keys.js';
 
 /** Ambientes en los que puede ejecutarse el servicio. */
 export type Ambiente = 'dev' | 'qas' | 'prd';
@@ -33,13 +35,26 @@ const listaSeparadaSchema = z
       .filter((item) => item.length > 0),
   );
 
+/** Una variable vacia (por ejemplo `VAR=` en un compose) cuenta como no definida. */
+const vacioComoNoDefinido = (valor: unknown): unknown => (valor === '' ? undefined : valor);
+const textoOpcional = z.preprocess(vacioComoNoDefinido, z.string().optional());
+
 const envSchema = z.object({
   APP_ENV: ambienteSchema.default('dev'),
   API_VERSION: z.coerce.number().int().positive().default(1),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   TYC_VERSION: z.string().min(1).default('1.0.0'),
 
-  JWT_ACCESS_SECRET: z.string().min(32),
+  // Llave privada RSA (PEM) con la que se firman los tokens de acceso (RS256). Se entrega por
+  // JWT_PRIVATE_KEY o por JWT_PRIVATE_KEY_FILE (ruta de un archivo, p. ej. un secreto montado).
+  JWT_PRIVATE_KEY: textoOpcional,
+  JWT_PRIVATE_KEY_FILE: textoOpcional,
+  // Llaves publicas anteriores (PEM, una o varias) que se siguen publicando y aceptando mientras
+  // vencen los tokens firmados con ellas. Solo se usa durante una rotacion.
+  JWT_PREVIOUS_PUBLIC_KEYS: textoOpcional,
+  JWT_PREVIOUS_PUBLIC_KEYS_FILE: textoOpcional,
+  // OBSOLETO: firma HS256 con un secreto compartido. Solo se admite como transicion y no en prd.
+  JWT_ACCESS_SECRET: z.preprocess(vacioComoNoDefinido, z.string().min(32).optional()),
   JWT_ACCESS_TTL: z.string().min(1).default('15m'),
   JWT_ISSUER: z.string().min(1).default('fvl-login'),
   JWT_AUDIENCE: z.string().min(1).default('fvl-clients'),
@@ -92,7 +107,12 @@ export interface AppConfig {
   port: number;
   tycVersion: string;
   jwt: {
-    accessSecret: string;
+    /** Llave privada RSA en PEM para firmar en RS256. Sin ella, se firma en HS256 (obsoleto). */
+    privateKey?: string | undefined;
+    /** Llaves publicas anteriores en PEM, durante una rotacion. */
+    previousPublicKeys: string[];
+    /** @deprecated Secreto HS256 compartido; solo como transicion y nunca en prd. */
+    accessSecret?: string | undefined;
     accessTtl: string;
     issuer: string;
     audience: string;
@@ -140,12 +160,17 @@ export interface AppConfig {
  * Transforma el resultado validado del esquema de variables de entorno en la configuracion
  * tipada que consume el resto de la aplicacion.
  */
-const toAppConfig = (valores: z.infer<typeof envSchema>): AppConfig => ({
+const toAppConfig = (
+  valores: z.infer<typeof envSchema>,
+  jwt: Pick<AppConfig['jwt'], 'privateKey' | 'previousPublicKeys'>,
+): AppConfig => ({
   ambiente: valores.APP_ENV,
   apiVersion: valores.API_VERSION,
   port: valores.PORT,
   tycVersion: valores.TYC_VERSION,
   jwt: {
+    privateKey: jwt.privateKey,
+    previousPublicKeys: jwt.previousPublicKeys,
     accessSecret: valores.JWT_ACCESS_SECRET,
     accessTtl: valores.JWT_ACCESS_TTL,
     issuer: valores.JWT_ISSUER,
@@ -196,6 +221,81 @@ const toAppConfig = (valores: z.infer<typeof envSchema>): AppConfig => ({
   logLevel: valores.LOG_LEVEL,
 });
 
+const errorDeConfiguracion = (detalle: string): Error =>
+  new Error(`Configuracion de entorno invalida: ${detalle}`);
+
+/** Entrega el valor de una variable o el contenido del archivo que indica su variable `_FILE`. */
+const textoOArchivo = (
+  nombre: string,
+  directo: string | undefined,
+  archivo: string | undefined,
+): string | undefined => {
+  if (directo !== undefined && archivo !== undefined) {
+    throw errorDeConfiguracion(`defina ${nombre} o ${nombre}_FILE, no las dos`);
+  }
+  if (archivo === undefined) return directo;
+  try {
+    return readFileSync(archivo, 'utf8');
+  } catch {
+    throw errorDeConfiguracion(`no se pudo leer el archivo de ${nombre}_FILE`);
+  }
+};
+
+const mensajeDe = (error: unknown): string => (error instanceof Error ? error.message : 'error');
+
+/**
+ * Resuelve y valida las llaves de firma: la privada (o el secreto obsoleto) y las publicas
+ * anteriores. En prd la firma RS256 es obligatoria y el secreto HS256 no se admite.
+ */
+const resolverLlavesJwt = (
+  valores: z.infer<typeof envSchema>,
+): Pick<AppConfig['jwt'], 'privateKey' | 'previousPublicKeys'> => {
+  const privateKey = textoOArchivo(
+    'JWT_PRIVATE_KEY',
+    valores.JWT_PRIVATE_KEY,
+    valores.JWT_PRIVATE_KEY_FILE,
+  );
+  const anteriores = textoOArchivo(
+    'JWT_PREVIOUS_PUBLIC_KEYS',
+    valores.JWT_PREVIOUS_PUBLIC_KEYS,
+    valores.JWT_PREVIOUS_PUBLIC_KEYS_FILE,
+  );
+  const secreto = valores.JWT_ACCESS_SECRET;
+
+  if (privateKey === undefined && secreto === undefined) {
+    throw errorDeConfiguracion(
+      'defina JWT_PRIVATE_KEY (o JWT_PRIVATE_KEY_FILE) para firmar los tokens',
+    );
+  }
+  if (valores.APP_ENV === 'prd' && (privateKey === undefined || secreto !== undefined)) {
+    throw errorDeConfiguracion(
+      'en prd los tokens se firman con JWT_PRIVATE_KEY (RS256) y JWT_ACCESS_SECRET no se admite',
+    );
+  }
+
+  if (privateKey !== undefined) {
+    try {
+      cargarLlaveDeFirma(privateKey, 'JWT_PRIVATE_KEY');
+    } catch (error) {
+      throw errorDeConfiguracion(mensajeDe(error));
+    }
+  }
+
+  const previousPublicKeys = anteriores === undefined ? [] : separarPublicas(anteriores);
+  if (anteriores !== undefined && previousPublicKeys.length === 0) {
+    throw errorDeConfiguracion('JWT_PREVIOUS_PUBLIC_KEYS no trae ninguna llave publica en PEM');
+  }
+  for (const pem of previousPublicKeys) {
+    try {
+      cargarPublica(pem, 'JWT_PREVIOUS_PUBLIC_KEYS');
+    } catch (error) {
+      throw errorDeConfiguracion(mensajeDe(error));
+    }
+  }
+
+  return { privateKey, previousPublicKeys };
+};
+
 /**
  * Lee y valida la configuracion desde el entorno del proceso.
  *
@@ -211,7 +311,7 @@ export const loadConfig = (source: NodeJS.ProcessEnv = process.env): AppConfig =
     throw new Error(`Configuracion de entorno invalida: ${detalle}`);
   }
 
-  const config = toAppConfig(resultado.data);
+  const config = toAppConfig(resultado.data, resolverLlavesJwt(resultado.data));
 
   // El transporte de consola imprime el cuerpo del correo, que incluye el token de un solo uso.
   // Por eso solo se admite en desarrollo y no en los ambientes de calidad o produccion.

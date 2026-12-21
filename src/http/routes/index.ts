@@ -20,6 +20,11 @@ export const createRoutes = (deps: AppDeps): Router => {
   router.get('/health', (_req, res) =>
     responderOk(res, 'Servicio saludable.', { estado: 'ok', ambiente, version: apiVersion }),
   );
+  // Llaves publicas para verificar los tokens (RFC 7517). Sin API Key: no son un secreto.
+  router.get('/.well-known/jwks.json', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(deps.tokenService.obtenerJwks());
+  });
   router.use('/installations', installationRoutes(deps.apiKeyService));
   router.use('/auth', authRoutes(deps));
   router.use('/catalog', catalogoRoutes(deps));
