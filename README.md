@@ -43,7 +43,8 @@ bun install
 cp .env.example .env
 
 # Definir en el archivo .env lo que el compose exige de forma explicita:
-# JWT_ACCESS_SECRET, DB_USER y DB_PASSWORD.
+# DB_USER, DB_PASSWORD y la llave privada de firma (JWT_PRIVATE_KEY; para desarrollo, genere un
+# par con `npm run llaves:generar`). JWT_ACCESS_SECRET es obsoleto.
 # El servidor de base de datos ya viene apuntado a la instancia desplegada en la plantilla.
 
 # Aplicar el esquema. Si la base de datos todavia no existe, el script la crea de forma
@@ -104,6 +105,7 @@ archivos y los envia al servidor. Indique la carpeta con `DB_SCHEMA_DIR`, por ej
 | `db/login/init/05-usuario-sin-password.sql`  | Elimina la columna `pass_hash` de `usuario`.                                                                                                         | Contra la base de la aplicacion |
 | `db/login/init/04-usuario-catalogos.sql`     | Agrega a `usuario` las columnas `codigo_departamento`, `codigo_municipio` y `codigo_rol` (`NOT NULL`, con FK a los catalogos). Exige la tabla vacia. | Contra la base de la aplicacion |
 | `db/login/scripts/unlock-user.sql`           | Procedimiento manual para desbloquear una cuenta desactivada.                                                                                        | Contra la base de la aplicacion |
+| `db/login/scripts/grant-hpp-sync.sql`        | Da el permiso `hpp:sync` a una instalacion ya registrada (por nombre, una a la vez).                                                               | Contra la base de la aplicacion |
 
 Antes de desplegar el servicio se deben aplicar `db/login/init/02-codigo-confirmacion.sql` y `db/login/init/06-codigo-login.sql` por separado con `sqlcmd`, porque la base de datos desplegada es compartida con otra aplicacion.
 
@@ -141,6 +143,13 @@ El codigo vence en 24 horas por defecto; el quinto intento fallido lo invalida y
 El endpoint devuelve `USUARIO_NO_ENCONTRADO` (404), `CUENTA_YA_CONFIRMADA` (409),
 `CODIGO_CONFIRMACION_NO_EXISTE` (404), `CODIGO_CONFIRMACION_VENCIDO` (400),
 `CODIGO_CONFIRMACION_INVALIDO` (400) o `CODIGO_CONFIRMACION_INVALIDADO` (429).
+
+Si el codigo vencio, se invalido o no llego, `POST /auth/confirm-email/resend` (mismo permiso
+`auth:confirm-email`, cuerpo `{"email":"usuario@ejemplo.com"}`) genera uno nuevo y deja sin
+efecto el anterior. Responde siempre 200 con `correo_enviado: true`, exista o no la cuenta, este
+confirmada o no, y solo envia correo a una cuenta por confirmar que acepto los terminos; asi no
+revela que correos existen. Tiene limite por correo y por IP (`RATE_LIMIT_LOGIN_CODE_PER_IDENTIFIER`
+y `RATE_LIMIT_LOGIN_CODE_PER_IP`) y responde 429 al superarlo.
 
 ## Verificacion
 
