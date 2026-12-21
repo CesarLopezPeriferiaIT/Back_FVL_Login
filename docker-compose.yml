@@ -8,7 +8,7 @@ services:
     profiles: ["local-db"]
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-LocalDev_ChangeMe_2026}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?defina MSSQL_SA_PASSWORD en el archivo .env}
       MSSQL_PID: Developer
     volumes:
       - sqlserver_data:/var/opt/mssql
@@ -41,7 +41,12 @@ services:
       # proyecto y falla de forma explicita si no estan definidos. El .env nunca se versiona.
       # La conexion a la base de datos sale tambien del .env: servidor, puerto, base de datos,
       # usuario, contrasena, cifrado y confianza en el certificado.
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?defina JWT_ACCESS_SECRET en el archivo .env}
+      # Firma RS256: la llave privada en PEM (entre comillas en el .env, con los saltos como \n).
+      # Sin ella el servicio no arranca; JWT_ACCESS_SECRET (HS256) es obsoleto y vale solo como
+      # transicion fuera de prd.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
+      JWT_PREVIOUS_PUBLIC_KEYS: ${JWT_PREVIOUS_PUBLIC_KEYS:-}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
       DB_USER: ${DB_USER:?defina DB_USER en el archivo .env}
       DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD en el archivo .env}
     ports:
