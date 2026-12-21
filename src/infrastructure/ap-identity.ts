@@ -7,20 +7,38 @@ import type { Database } from './database/pool.js';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
+/**
+ * Material TLS de la fachada: ruta montada (`<nombre>_PATH`) o PEM codificado en base64 en una sola
+ * línea (`<nombre>_PEM_BASE64`), para runtimes que solo entregan variables de entorno. No ambos.
+ */
+function tlsMaterial(name: string): Buffer | undefined {
+  const path = process.env[`${name}_PATH`]?.trim();
+  const encoded = process.env[`${name}_PEM_BASE64`]?.replace(/\s+/g, '');
+  if (path && encoded) {
+    throw new Error(`Configuración inválida de la fachada interna AP: use ${name}_PATH o ${name}_PEM_BASE64, no ambos.`);
+  }
+  if (!encoded) return path ? readFileSync(path) : undefined;
+  const pem = Buffer.from(encoded, 'base64');
+  if (!pem.toString('utf8').includes('-----BEGIN ')) {
+    throw new Error(`Configuración inválida de la fachada interna AP: ${name}_PEM_BASE64 no contiene un PEM.`);
+  }
+  return pem;
+}
+
 /** Internal listener. Trust only the CA designated for AP service clients. */
 export async function createApIdentityServer(pool: Database, tokens: TokenService) {
   const port = Number(process.env.AP_IDENTITY_PORT);
   const activeSiteId = process.env.AP_IDENTITY_CONTEXT?.trim();
-  const cert = process.env.AP_IDENTITY_SERVER_CERT_PATH;
-  const key = process.env.AP_IDENTITY_SERVER_KEY_PATH;
-  const ca = process.env.AP_IDENTITY_CLIENT_CA_PATH;
+  const cert = tlsMaterial('AP_IDENTITY_SERVER_CERT');
+  const key = tlsMaterial('AP_IDENTITY_SERVER_KEY');
+  const ca = tlsMaterial('AP_IDENTITY_CLIENT_CA');
   if (!Number.isInteger(port) || port < 1 || port > 65535 ||
       !activeSiteId || activeSiteId.length > 64 || !cert || !key || !ca) {
     throw new Error('Configuración incompleta de la fachada interna AP.');
   }
   await pool.request().query('SELECT TOP (0) ap_installation_id FROM dbo.log_session');
   const server = createServer({
-    cert: readFileSync(cert), key: readFileSync(key), ca: readFileSync(ca),
+    cert, key, ca,
     requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.2',
   }, async (request, response) => {
     const send = (status: number, data: object) => {

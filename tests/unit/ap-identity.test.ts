@@ -106,6 +106,44 @@ describe('fachada de identidad de Atención al Parto', () => {
     expect(createServer).not.toHaveBeenCalled();
   });
 
+  it('acepta el certificado, la llave y la CA como PEM en base64 en lugar de rutas', async () => {
+    const pem = (label: string): string =>
+      `-----BEGIN ${label}-----\nZmFrZQ==\n-----END ${label}-----\n`;
+    for (const [name, label] of [
+      ['AP_IDENTITY_SERVER_CERT', 'CERTIFICATE'],
+      ['AP_IDENTITY_SERVER_KEY', 'PRIVATE KEY'],
+      ['AP_IDENTITY_CLIENT_CA', 'CERTIFICATE'],
+    ] as const) {
+      vi.stubEnv(`${name}_PATH`, '');
+      vi.stubEnv(`${name}_PEM_BASE64`, Buffer.from(pem(label)).toString('base64'));
+    }
+    const facade = await startFacade();
+    const tls = facade.tls as { cert: Buffer; key: Buffer; ca: Buffer };
+    expect(tls.cert.toString()).toBe(pem('CERTIFICATE'));
+    expect(tls.key.toString()).toBe(pem('PRIVATE KEY'));
+    expect(tls.ca.toString()).toBe(pem('CERTIFICATE'));
+    expect(facade.tls).toMatchObject({ requestCert: true, rejectUnauthorized: true });
+  });
+
+  it.each([
+    [
+      'ruta y PEM a la vez',
+      Buffer.from('-----BEGIN CERTIFICATE-----\n').toString('base64'),
+      'no ambos',
+    ],
+    [
+      'un valor que no es PEM',
+      Buffer.from('no es un certificado').toString('base64'),
+      'no contiene un PEM',
+    ],
+  ])('rechaza %s en el material TLS', async (_label, value, message) => {
+    if (message === 'no contiene un PEM') vi.stubEnv('AP_IDENTITY_SERVER_CERT_PATH', '');
+    vi.stubEnv('AP_IDENTITY_SERVER_CERT_PEM_BASE64', value);
+    const { pool } = mockDatabase();
+    await expect(createApIdentityServer(pool, tokens)).rejects.toThrow(message);
+    expect(createServer).not.toHaveBeenCalled();
+  });
+
   it('devuelve el contexto de una sesión activa vinculada a la instalación', async () => {
     const facade = await startFacade();
     facade.query.mockResolvedValueOnce({
