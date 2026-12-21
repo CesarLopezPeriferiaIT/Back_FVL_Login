@@ -52,6 +52,7 @@ export interface AuthService {
   solicitarCodigoAcceso(params: { email: string }): Promise<{ correoEnviado: boolean }>;
   iniciarSesionConCodigo(params: { email: string; codigo: string; installationId?: string }): Promise<ResultadoSesion>;
   confirmarCodigo(params: { email: string; codigo: string }): Promise<UsuarioPublico>;
+  reenviarCodigoConfirmacion(params: { email: string }): Promise<{ correoEnviado: boolean }>;
   renovarSesion(tokenRefresh: string): Promise<ResultadoSesion>;
   cerrarSesion(sessionId: string): Promise<void>;
   consultarPerfil(uuidUsuario: string): Promise<UsuarioPublico>;
@@ -87,6 +88,14 @@ export const createAuthService = (deps: AuthServiceDeps): AuthService => {
       });
       return false;
     }
+  };
+
+  /** Por que no se reenvia el codigo de confirmacion; `null` si la cuenta si lo admite. */
+  const motivoSinReenvio = (usuario: Usuario | null): string | null => {
+    if (!usuario) return 'inexistente';
+    if (usuario.estado !== 'C') return 'no-pendiente';
+    if (!usuario.tyc) return 'sin-terminos';
+    return null;
   };
 
   const construirResultadoSesion = (
@@ -248,6 +257,24 @@ export const createAuthService = (deps: AuthServiceDeps): AuthService => {
       await codigos.marcarUsado(uuidCodigo);
 
       return toUsuarioPublico({ ...usuario, estado: 'A' });
+    },
+
+    reenviarCodigoConfirmacion: async ({ email }) => {
+      const normalizado = normalizarEmail(email);
+      const usuario = await usuarios.findByEmail(normalizado);
+      // Solo se reenvia a una cuenta por confirmar que acepto los terminos (igual que el registro). El
+      // resto responde igual y sin enviar nada, para no revelar que correos existen ni su estado.
+      const motivo = motivoSinReenvio(usuario);
+      if (motivo !== null) {
+        logger.warn('Reenvio de confirmacion ignorado', { motivo });
+        return { correoEnviado: true };
+      }
+      // `generar` invalida el codigo anterior: solo el ultimo enviado confirma la cuenta.
+      const { codigo, expiraEn } = await codigos.generar(normalizado);
+      const enviado = await enviarCorreo(() =>
+        correo.enviarCodigoConfirmacion(normalizado, codigo, expiraEn),
+      );
+      return { correoEnviado: enviado };
     },
 
     renovarSesion: async (tokenRefresh: string): Promise<ResultadoSesion> => {

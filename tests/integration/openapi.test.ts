@@ -209,6 +209,28 @@ describe('documentacion de la API', () => {
     expect(JSON.stringify(documento)).not.toContain('CREDENCIALES_INVALIDAS');
   });
 
+  it('documenta el reenvio del codigo de confirmacion', async () => {
+    const documento = await documentoDePrueba();
+    const paths = documento['paths'] as Record<string, Record<string, Record<string, unknown>>>;
+    const operacion = paths['/backend/dev/v1/auth/confirm-email/resend']?.['post'];
+    expect(operacion?.['security']).toEqual([{ ApiKey: [] }]);
+    const cuerpo = operacion?.['requestBody'] as {
+      content: Record<
+        string,
+        { example: Record<string, unknown>; schema: { properties: Record<string, unknown> } }
+      >;
+    };
+    const contenido = cuerpo.content['application/json'];
+    expect(Object.keys(contenido!.example)).toEqual(['email']);
+    expect(Object.keys(contenido!.schema.properties)).toEqual(['email']);
+    const respuestas = operacion?.['responses'] as Record<string, { description: string }>;
+    expect(JSON.stringify(respuestas['200'])).toContain('correo_enviado');
+    expect(respuestas['403']?.description).toContain('API_KEY_SIN_PERMISO');
+    expect(respuestas['429']?.description).toContain('RATE_LIMIT_EXCEDIDO');
+    // No revela el estado de la cuenta: no hay errores de cuenta inexistente ni ya confirmada.
+    expect(Object.keys(respuestas).sort()).toEqual(['200', '400', '401', '403', '429']);
+  });
+
   it('documenta los codigos de error con su estado HTTP', async () => {
     const documento = await documentoDePrueba();
     const paths = documento['paths'] as Record<string, Record<string, Record<string, unknown>>>;

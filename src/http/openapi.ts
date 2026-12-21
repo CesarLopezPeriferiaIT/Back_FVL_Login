@@ -22,6 +22,7 @@ import {
   refreshSchema,
   registroSchema,
   confirmacionSchema,
+  reenvioConfirmacionSchema,
 } from './validators/auth.validators.js';
 import { instalacionSchema } from './validators/installation.validators.js';
 
@@ -342,6 +343,27 @@ export const documentoOpenApi = (config: AppConfig): OpenAPIObject => {
         Sesion: ESQUEMA_SESION,
         Respuesta: envolver(DATOS_LIBRES),
         RespuestaError: envolver(DATOS_NULOS),
+        Jwks: {
+          type: 'object',
+          required: ['keys'],
+          properties: {
+            keys: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['kty', 'use', 'alg', 'kid', 'n', 'e'],
+                properties: {
+                  kty: { type: 'string', enum: ['RSA'] },
+                  use: { type: 'string', enum: ['sig'] },
+                  alg: { type: 'string', enum: ['RS256'] },
+                  kid: { type: 'string', description: 'Huella RFC 7638 de la llave publica.' },
+                  n: { type: 'string', description: 'Modulo, en base64url.' },
+                  e: { type: 'string', description: 'Exponente publico, en base64url.' },
+                },
+              },
+            },
+          },
+        },
         RespuestaSesion: envolver({
           type: 'object',
           properties: {
@@ -401,6 +423,28 @@ export const documentoOpenApi = (config: AppConfig): OpenAPIObject => {
               description: 'Servicio saludable.',
               content: {
                 'application/json': { schema: { $ref: '#/components/schemas/Respuesta' } },
+              },
+            },
+          },
+        },
+      },
+      [`${raiz}/.well-known/jwks.json`]: {
+        get: {
+          tags: ['Servicio'],
+          summary: 'Llaves publicas de firma (JWKS)',
+          description:
+            'Entrega las llaves publicas RSA con las que se verifican los tokens de acceso RS256. ' +
+            'No exige API Key porque no contiene secretos. Cada llave trae su `kid`, que tambien ' +
+            'viaja en la cabecera del token. Durante una rotacion incluye la llave anterior. La ' +
+            'respuesta no usa el formato estandar de la API porque sigue el estandar JWKS. Esta ' +
+            'ruta no es el control de acceso del servicio: HPP verifica con la llave publica ' +
+            'configurada y no depende de esta ruta.',
+          security: [],
+          responses: {
+            '200': {
+              description: 'Conjunto de llaves publicas. Vacio si el servicio firma con HS256.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/Jwks' } },
               },
             },
           },
@@ -617,6 +661,55 @@ export const documentoOpenApi = (config: AppConfig): OpenAPIObject => {
             },
             '429': {
               description: 'CODIGO_CONFIRMACION_INVALIDADO',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/RespuestaError' } },
+              },
+            },
+          },
+        },
+      },
+      [`${raiz}/auth/confirm-email/resend`]: {
+        post: {
+          tags: ['Autenticacion'],
+          summary: 'Reenvia el codigo de confirmacion',
+          description:
+            'Genera y envia un codigo de confirmacion nuevo a una cuenta por confirmar; el anterior deja de servir. Responde igual para cuentas inexistentes, ya confirmadas o sin terminos aceptados, sin enviar nada, para no revelar que correos existen.',
+          security: seguridadApiKey,
+          requestBody: cuerpoDePeticion(reenvioConfirmacionSchema, {
+            email: 'usuario@ejemplo.com',
+          }),
+          responses: {
+            '200': {
+              description: 'Solicitud procesada.',
+              content: {
+                'application/json': {
+                  schema: envolver({
+                    type: 'object',
+                    properties: {
+                      correo_enviado: {
+                        type: 'boolean',
+                        description:
+                          'Siempre true en una solicitud aceptada; no revela si la cuenta existe, si esta por confirmar ni si el envio fallo en el servidor.',
+                      },
+                    },
+                    required: ['correo_enviado'],
+                  }),
+                },
+              },
+            },
+            ...respuestasDeError(
+              ERRORES.validacion,
+              ERRORES.apiKeyRequerida,
+              ERRORES.apiKeyInvalida,
+            ),
+            '403': {
+              description: 'API_KEY_SIN_PERMISO',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/RespuestaError' } },
+              },
+            },
+            '429': {
+              description: 'RATE_LIMIT_EXCEDIDO',
               content: {
                 'application/json': { schema: { $ref: '#/components/schemas/RespuestaError' } },
               },
