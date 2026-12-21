@@ -15,7 +15,7 @@ Express 5 + TypeScript (ESM, strict) login microservice for Fundacion Valle del 
 - `npm run test:coverage` — enforces 80% lines/functions/branches/statements (`src/index.ts` and `src/types` excluded).
 - `npm run verify` — typecheck + lint + coverage.
 - `docker compose up -d` then `npm run db:init` — start SQL Server and apply `db/init/01-schema.sql` (creates `BD_CONTROL_PRENATAL` only if missing and not in qas/prd; Login and AP share this database in every environment).
-- Copy `.env.example` to `.env`; compose requires `JWT_ACCESS_SECRET`, `DB_USER`, `DB_PASSWORD`. The template needs updating for the confirmation-code configuration; see `CHANGELOG.md`.
+- Copy `.env.example` to `.env`; compose requires `DB_USER`, `DB_PASSWORD`; the service needs `JWT_PRIVATE_KEY` (or `JWT_PRIVATE_KEY_FILE`) — generate a dev pair with `npm run llaves:generar` (`JWT_ACCESS_SECRET` is deprecated). The template needs updating for the confirmation-code configuration; see `CHANGELOG.md`.
 
 ## Architecture
 
@@ -30,6 +30,10 @@ Layered with dependency injection; no shared mutable state, functional style (fa
 - `tests/helpers/in-memory.ts` — in-memory repository doubles used by unit tests; `tests/integration/http.test.ts` drives the app via supertest with those doubles (no real DB needed).
 
 Request security chain on `/auth/*` (see `routes/auth.routes.ts`): API key with per-route permission (`exigirApiKey`, key issued via `/installations`) → rate limiters (login/register/confirmation) → Bearer JWT where needed (`exigirBearer`) → controller. Only the access JWT secret remains; email confirmation uses a six-digit code instead of a JWT.
+
+## Related services
+
+The HPP (hemorragia posparto) backend is **not** in this repository: it is the separate microservice `Back_FVL_HPP` (one microservice per business area). This service only issues the credentials it consumes: API keys of type `mobile` carry the `hpp:sync` permission (`PERMISOS.hppSync`), and the access JWT is signed here with RS256 (`JWT_PRIVATE_KEY`, `kid` in the header; public keys at `GET /.well-known/jwks.json`) and verified by HPP with only the public key, plus the same issuer and audience. HS256 with a shared `JWT_ACCESS_SECRET` is a deprecated transition path, rejected in `prd`. Both services share the SQL Server database; this repo owns `db/init/00`–`06` (accounts, catalogs, API keys) and HPP owns `07` onward. Changing the token format, the permission names or `dbo.api_key` means changing `Back_FVL_HPP` too.
 
 ## Conventions
 

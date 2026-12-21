@@ -77,6 +77,15 @@ const main = async (): Promise<void> => {
     catalogoRepository: createCatalogoRepository(pool),
   });
 
+  if (config.jwt.privateKey === undefined) {
+    logger.warn(
+      'Tokens firmados con HS256 y secreto compartido (obsoleto): configure JWT_PRIVATE_KEY',
+      {
+        ambiente: config.ambiente,
+      },
+    );
+  }
+
   const servidor = app.listen(config.port, () => {
     logger.info('Microservicio de login en escucha', {
       puerto: config.port,
