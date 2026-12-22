@@ -25,7 +25,7 @@ export const configDePrueba = (): AppConfig => ({
   db: {
     server: 'localhost',
     port: 1433,
-    database: 'FVL_Login',
+    database: 'BD_CONTROL_PRENATAL',
     user: 'fvl_login_app',
     password: 'contrasena-de-prueba',
     encrypt: true,

@@ -51,7 +51,7 @@ describe('pool de SQL Server', () => {
     const configuracion = (pool as unknown as PoolSimulado).config;
     expect(configuracion.server).toBe('localhost');
     expect(configuracion.port).toBe(1433);
-    expect(configuracion.database).toBe('FVL_Login');
+    expect(configuracion.database).toBe('BD_CONTROL_PRENATAL');
     expect(configuracion.user).toBe('fvl_login_app');
     expect(configuracion.options.encrypt).toBe(true);
     expect(configuracion.options.trustServerCertificate).toBe(true);
